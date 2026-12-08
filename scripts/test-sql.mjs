@@ -606,6 +606,49 @@ insert into prospects (event_id, org_name) values ('demo-ov','HIMA X');
 }
 
 // ------------------------------------------------------------------
+// demo-seed.sql dijalankan UTUH, dua kali, di skema lengkap.
+//
+// Isinya dibangkitkan dari src/lib/demo-seed-data.ts (data yang sama dengan
+// tombol "Reset data demo") dan tanggalnya berupa ekspresi SQL relatif ke hari
+// dijalankan. Bagian ini membuktikan file-nya benar-benar jalan, mengisi semua
+// menu, dan bahwa menjalankannya ulang tidak menggandakan baris.
+// ------------------------------------------------------------------
+console.log("\ndemo-seed.sql utuh");
+{
+  const full = await PGlite.create({ extensions: { pgcrypto } });
+  try {
+    await full.exec(`
+create role anon; create role authenticated; create schema auth;
+create table auth.users (id uuid primary key, email text, encrypted_password text, raw_user_meta_data jsonb default '{}');
+create or replace function auth.uid() returns uuid language sql stable as $fn$ select null::uuid $fn$;
+create or replace function auth.jwt() returns jsonb language sql stable as $fn$ select '{}'::jsonb $fn$;
+`);
+    await full.exec(readFileSync(SETUP, "utf8"));
+    const seedSql = readFileSync(join(__dirname, "../supabase/demo/demo-seed.sql"), "utf8");
+    const counts = async () => (await full.query(`
+      select (select count(*) from events)::int ev, (select count(*) from tasks)::int tk,
+             (select count(*) from task_comments)::int cm, (select count(*) from fgd_rows)::int fg,
+             (select count(*) from compare_entries)::int ce, (select count(*) from broadcast_recipients)::int br,
+             (select count(*) from faqs)::int fq, (select count(*) from budget_items)::int bi`)).rows[0];
+    await full.exec(seedSql);
+    const first = await counts();
+    ok("demo-seed.sql berjalan utuh di skema lengkap", true);
+    ok("demo-seed mengisi semua menu (edisi, tugas, komentar, FGD, Compare, Kotak Masuk, FAQ, RAB)",
+      first.ev === 3 && first.tk > 20 && first.cm > 0 && first.fg > 0 && first.ce > 0 && first.br > 0 && first.fq > 0 && first.bi > 0);
+    const hariH = (await full.query(
+      `select (event_date - (now() at time zone 'Asia/Jakarta')::date)::int d from events where id = 'demo-ov'`)).rows[0].d;
+    ok("Hari-H edisi demo jatuh 14 hari dari hari dijalankan", hariH === 14);
+    const overdue = (await full.query(
+      `select title from tasks where status not in ('done','overtime') and end_date < (now() at time zone 'Asia/Jakarta')::date`)).rows;
+    ok("hanya satu tugas sengaja lewat tenggat", overdue.length === 1 && overdue[0].title === "Plotting pasangan FGD");
+    await full.exec(seedSql);
+    ok("menjalankan demo-seed dua kali tidak menggandakan baris", JSON.stringify(await counts()) === JSON.stringify(first));
+  } catch (e) {
+    ok("demo-seed.sql berjalan utuh di skema lengkap", false, e.message.split("\n")[0]);
+  }
+}
+
+// ------------------------------------------------------------------
 // 0035 mengkonsolidasi rundown ke satu versi (buang 'variant B').
 //
 // Data lama punya baris A DAN B untuk edisi yang sama; halaman rundown yang

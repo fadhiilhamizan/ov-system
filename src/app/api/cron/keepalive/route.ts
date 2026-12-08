@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isCronAuthorized, keepAliveTargets, pingProject } from "@/lib/keepalive";
 
-// Called by the Vercel Cron in vercel.json every 5 days so the free-tier
+// Called by the Vercel Cron in vercel.json every day so the free-tier
 // Supabase projects are never idle long enough to be paused. See
 // src/lib/keepalive.ts for why this is safe without a service-role key.
 export async function GET(request: Request) {

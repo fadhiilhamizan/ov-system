@@ -10,7 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:seed": "node scripts/gen-seed-sql.mjs",
-    "db:demo": "node scripts/gen-demo-seed.mjs",
+    "db:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/gen-demo-seed.mjs",
     "db:lint": "node scripts/lint-sql.mjs",
     "db:test": "node scripts/test-sql.mjs",
     "db:apply": "node scripts/apply-sql.mjs"

@@ -53,6 +53,23 @@ export const CHANGE_KINDS: ChangeKind[] = ["new", "fix", "security", "ui", "data
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.60.1",
+    date: "2026-12-08",
+    title: "Database disapa setiap hari",
+    changes: [
+      { kind: "fix", text: "Sapaan otomatis ke database kini berjalan setiap hari dengan beberapa permintaan (sebelumnya 5 hari sekali), karena Supabase tetap menjeda proyek yang hanya disapa sesekali dan situs sempat tidak bisa dibuka lagi." },
+    ],
+  },
+  {
+    version: "1.60.0",
+    date: "2026-11-25",
+    title: "Mode Demo lebih lengkap dan tanggalnya selalu segar",
+    changes: [
+      { kind: "data", text: "Mode Demo kini berisi contoh di semua menu: tiga edisi (lalu, aktif, berikutnya), 17 anggota, 42 tugas dengan hasil, referensi dan komentar, dua RAB, rundown lengkap dengan sel gabungan, Hari-H, Reach & Offer, plotting FGD, Compare, Kotak Masuk, dan FAQ." },
+      { kind: "fix", text: "Reset data demo kini menghitung semua tanggal dari hari reset (Hari-H selalu dua minggu lagi), jadi tugas tidak lagi berubah Overtime semua; hanya satu tugas yang sengaja dibuat lewat tenggat sebagai contoh." },
+    ],
+  },
+  {
     version: "1.59.1",
     date: "2026-11-25",
     title: "Database tidak lagi tertidur sendiri",

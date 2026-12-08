@@ -6,13 +6,22 @@
 // stops resolving at all, so the whole site looks down even though Vercel is
 // fine. That happened on 2026-11-02 (demo) and 2026-11-25 (both).
 //
-// The Vercel Cron in vercel.json calls /api/cron/keepalive every 5 days, and
-// that route runs one tiny query against each project here. It uses the
+// The Vercel Cron in vercel.json calls /api/cron/keepalive EVERY DAY, and
+// that route runs a few tiny queries against each project here. It uses the
 // PUBLIC anon key and reads through RLS like any visitor would: an anonymous
-// caller gets zero rows back from `events`, but the query still runs on
-// Postgres, and that is the activity Supabase counts. No service-role key, no
-// data returned to the caller (see AGENTS.md, "Backups are manual only").
+// caller gets zero rows back, but each query still runs on Postgres, and that
+// is the activity Supabase counts. No service-role key, no data returned to
+// the caller (see AGENTS.md, "Backups are manual only").
+//
+// Daily, and several reads, on purpose. v1.59.1 pinged once every 5 days with
+// one query and both projects were paused again on 2026-12-08: Supabase's own
+// guide says a free project needs "a few user requests to the database each
+// day" over the week, not one request somewhere in it. Daily is also the most
+// often a Vercel Hobby cron may run.
 // ============================================================
+
+/** The reads one ping makes. Tables that exist in BOTH projects' schemas. */
+export const KEEPALIVE_READS = ["events", "divisions", "tasks", "faqs"] as const;
 
 export interface KeepAliveTarget {
   name: "production" | "demo";
@@ -50,19 +59,27 @@ export function isCronAuthorized(authHeader: string | null, secret: string | und
   return authHeader === `Bearer ${secret}`;
 }
 
-/** One minimal PostgREST read. Never throws: a failure is reported, not raised. */
+/**
+ * A few minimal PostgREST reads, one after another (each is its own request,
+ * which is what "a few requests" means to Supabase). Never throws: a failure
+ * is reported, not raised. `status` is the first non-2xx answer, or 200.
+ */
 export async function pingProject(
   target: KeepAliveTarget,
   fetchImpl: typeof fetch = fetch,
 ): Promise<KeepAliveResult> {
-  const endpoint = `${target.url.replace(/\/+$/, "")}/rest/v1/events?select=id&limit=1`;
+  const base = target.url.replace(/\/+$/, "");
+  let status = 200;
   try {
-    const res = await fetchImpl(endpoint, {
-      headers: { apikey: target.anonKey, Authorization: `Bearer ${target.anonKey}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
-    return { name: target.name, ok: res.ok, status: res.status };
+    for (const table of KEEPALIVE_READS) {
+      const res = await fetchImpl(`${base}/rest/v1/${table}?select=id&limit=1`, {
+        headers: { apikey: target.anonKey, Authorization: `Bearer ${target.anonKey}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok && status === 200) status = res.status;
+    }
+    return { name: target.name, ok: status === 200, status };
   } catch (e) {
     return { name: target.name, ok: false, status: 0, error: e instanceof Error ? e.message : String(e) };
   }

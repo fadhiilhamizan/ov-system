@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { isCronAuthorized, keepAliveTargets, pingProject } from "./keepalive";
+import { KEEPALIVE_READS, isCronAuthorized, keepAliveTargets, pingProject } from "./keepalive";
 
 const root = join(__dirname, "..", "..");
 
@@ -36,12 +36,22 @@ describe("isCronAuthorized", () => {
 describe("pingProject", () => {
   const target = { name: "production" as const, url: "https://p.supabase.co/", anonKey: "pk" };
 
-  it("runs one anon read against events", async () => {
-    const f = vi.fn().mockResolvedValue(new Response("[]", { status: 200 }));
+  it("runs several anon reads, one request each", async () => {
+    const f = vi.fn().mockImplementation(async () => new Response("[]", { status: 200 }));
     const r = await pingProject(target, f as unknown as typeof fetch);
     expect(r).toEqual({ name: "production", ok: true, status: 200 });
+    // Supabase wants "a few requests each day": one read was not enough.
+    expect(f).toHaveBeenCalledTimes(KEEPALIVE_READS.length);
+    expect(KEEPALIVE_READS.length).toBeGreaterThanOrEqual(3);
     expect(f.mock.calls[0][0]).toBe("https://p.supabase.co/rest/v1/events?select=id&limit=1");
     expect(f.mock.calls[0][1].headers.apikey).toBe("pk");
+  });
+
+  it("reports the first failing status", async () => {
+    let n = 0;
+    const f = vi.fn().mockImplementation(async () => new Response("[]", { status: ++n === 2 ? 404 : 200 }));
+    const r = await pingProject(target, f as unknown as typeof fetch);
+    expect(r).toEqual({ name: "production", ok: false, status: 404 });
   });
 
   it("reports a network failure instead of throwing", async () => {
@@ -52,13 +62,13 @@ describe("pingProject", () => {
 });
 
 describe("wiring", () => {
-  it("vercel.json schedules the route at most 5 days apart", () => {
+  it("vercel.json schedules the route every day", () => {
     const cfg = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
     const cron = cfg.crons.find((c: { path: string }) => c.path === "/api/cron/keepalive");
     expect(cron).toBeDefined();
-    // "*/5" on day-of-month fires on 1, 6, ..., 31, so no gap exceeds 5 days,
-    // well under Supabase's 7-day pause window, even across a month boundary.
-    expect(cron.schedule.split(" ")[2]).toBe("*/5");
+    // Every 5 days was NOT enough: both projects paused on 2026-12-08 with it.
+    const [, , dom, month, dow] = cron.schedule.split(" ");
+    expect([dom, month, dow]).toEqual(["*", "*", "*"]);
   });
 
   it("proxy.ts lets the cron through by name", () => {
