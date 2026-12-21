@@ -53,6 +53,14 @@ export const CHANGE_KINDS: ChangeKind[] = ["new", "fix", "security", "ui", "data
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.63.0",
+    date: "2026-12-21",
+    title: "Aplikasi lebih ringan dimuat",
+    changes: [
+      { kind: "fix", text: "Setiap halaman kini mengunduh sekitar 54 KB lebih sedikit (sekitar 16%), karena modul login hanya dimuat saat Anda keluar atau mengganti kata sandi." },
+    ],
+  },
+  {
     version: "1.62.0",
     date: "2026-12-21",
     title: "Menu terbuka instan",

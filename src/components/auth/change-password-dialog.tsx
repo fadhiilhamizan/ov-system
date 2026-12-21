@@ -8,7 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/rare/password-input";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/lib/supabase/client";
+import { loadBrowserClient } from "@/lib/supabase/load-client";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { checkNewPassword, MIN_PASSWORD } from "@/lib/password";
 import { useT } from "@/lib/i18n/provider";
@@ -47,7 +47,7 @@ export function ChangePasswordDialog({
   React.useEffect(() => {
     if (!open) return;
     let alive = true;
-    createClient().auth.getUserIdentities().then(({ data }) => {
+    loadBrowserClient().then((sb) => sb.auth.getUserIdentities()).then(({ data }) => {
       if (!alive) return;
       const identities = data?.identities ?? [];
       // No identity list at all → assume password login rather than locking the
@@ -65,7 +65,16 @@ export function ChangePasswordDialog({
     if (!check.ok) { setError(check.error); return; }
 
     setPending(true);
-    const supabase = createClient();
+    let supabase: Awaited<ReturnType<typeof loadBrowserClient>>;
+    try {
+      supabase = await loadBrowserClient();
+    } catch (e) {
+      // The client is fetched on demand; a failed chunk load must not leave
+      // the dialog spinning.
+      setPending(false);
+      setError(authErrorMessage(e as Error));
+      return;
+    }
 
     // 1) Prove the person at the keyboard knows the CURRENT password.
     const { error: reauth } = await supabase.auth.signInWithPassword({

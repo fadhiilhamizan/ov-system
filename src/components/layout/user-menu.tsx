@@ -5,7 +5,7 @@ import {
   ChevronsUpDown, LogOut, Loader2, UserRoundCheck, KeyRound, TerminalSquare, UserCog, Users,
 } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { loadBrowserClient } from "@/lib/supabase/load-client";
 import { exitGuestMode } from "@/lib/actions/session";
 import { ROLE_META } from "@/lib/constants";
 import { RoleRequestDialog } from "@/components/roles/role-request-dialog";
@@ -68,11 +68,11 @@ export function UserMenu({
       if (user.role === "guest") {
         // Drop the anonymous session too (guest mode signs in anonymously),
         // otherwise the anon session would linger after "logout".
-        await createClient().auth.signOut();
+        await (await loadBrowserClient()).auth.signOut();
         await exitGuestMode();
         return;
       }
-      await createClient().auth.signOut();
+      await (await loadBrowserClient()).auth.signOut();
       router.push("/login");
       router.refresh();
     });
