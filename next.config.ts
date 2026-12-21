@@ -48,6 +48,19 @@ const nextConfig: NextConfig = {
   // overhead.
   experimental: {
     serverActions: { bodySizeLimit: "4mb" },
+
+    // The browser's page cache (v1.62.0). Every menu is dynamic, and with the
+    // default `dynamic: 0` going back to a menu you left ten seconds ago
+    // waited for a full server render again. Now a visited page is reused for
+    // 30 s, and a page fully prefetched on hover (lib/use-intent-prefetch.ts)
+    // for 60 s instead of the default 5 minutes.
+    //
+    // This cannot show you your OWN stale data: every Server Action that writes
+    // calls revalidatePath (actions/revalidate.ts), and that, like a cookie
+    // write (switching edition, language, demo mode), purges this whole cache.
+    // What it can do is show somebody ELSE's edit up to that many seconds
+    // late, which is why the numbers are small. Do not raise them much.
+    staleTimes: { dynamic: 30, static: 60 },
   },
 
   // exceljs is Node-only (streams, zip) and only ever runs on the server, in

@@ -21,13 +21,20 @@ export async function proxy(request: NextRequest) {
   // Demo / local mode - do nothing.
   if (!url || !anon) return NextResponse.next();
 
-  // Skip the auth round-trip on router prefetch requests - they don't need a
-  // session refresh, and prefetching the whole sidebar would otherwise fire a
-  // burst of getUser() calls (slow + hits Supabase auth rate limits).
+  // Router prefetches (v1.62.0: the sidebar prefetches whole pages on hover).
+  // They used to return here before touching the session, back when this file
+  // called getUser(), a network call per request. It calls getSession() now,
+  // which only reads the cookie and goes to the network in ONE case: the
+  // access token has expired and must be refreshed. That refresh belongs HERE,
+  // because only the proxy can hand the new cookies back to the browser. When
+  // a prefetch skipped it, the page render behind it refreshed the token
+  // instead, inside a Server Component that cannot write cookies, so the
+  // rotated refresh token was thrown away while the browser kept the old one.
+  // Prefetches still never redirect, exactly as before: a prefetch is not a
+  // page load, and the layout's own getCurrentUser() answers a signed-out one.
   const isPrefetch =
     request.headers.get("next-router-prefetch") === "1" ||
     (request.headers.get("sec-purpose") ?? "").includes("prefetch");
-  if (isPrefetch) return NextResponse.next();
 
   let response = NextResponse.next({ request });
 
@@ -104,7 +111,7 @@ export async function proxy(request: NextRequest) {
   // and the action's own identity check answers it properly instead.
   // A share link (/s/...) is public by design: it opens read-only, no account.
   const isShare = path.startsWith("/s/");
-  if (!user && !isGuest && !isPublic && !isShare && !transient && request.method === "GET") {
+  if (!user && !isGuest && !isPublic && !isShare && !transient && !isPrefetch && request.method === "GET") {
     const redirectUrl = new URL("/login", request.url);
     return NextResponse.redirect(redirectUrl);
   }

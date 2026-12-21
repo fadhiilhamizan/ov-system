@@ -1,11 +1,11 @@
 "use client";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { ALL_NAV_ITEMS } from "./nav-config";
 import { can } from "@/lib/permissions";
 import { useT } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
+import { IntentLink } from "@/components/ui/intent-link";
 import type { AppUser } from "@/lib/types";
 import type { NavBadges } from "./sidebar";
 
@@ -52,7 +52,7 @@ export function MobileNav({
           const count = badges?.[item.key] ?? 0;
           return (
             <li key={item.key}>
-              <Link
+              <IntentLink
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -69,7 +69,7 @@ export function MobileNav({
                     {count > 99 ? "99+" : count}
                   </span>
                 )}
-              </Link>
+              </IntentLink>
             </li>
           );
         })}

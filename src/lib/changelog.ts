@@ -53,6 +53,16 @@ export const CHANGE_KINDS: ChangeKind[] = ["new", "fix", "security", "ui", "data
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.62.0",
+    date: "2026-12-21",
+    title: "Menu terbuka instan",
+    changes: [
+      { kind: "new", text: "Saat kursor berhenti di menu samping (atau menu disentuh di ponsel), halaman itu disiapkan lebih dulu, sehingga begitu diklik langsung tampil tanpa menunggu server." },
+      { kind: "new", text: "Menu yang baru dibuka dalam 30 detik terakhir tampil seketika saat dibuka lagi; setiap kali Anda menyimpan sesuatu, salinan ini dibuang sehingga yang tampil selalu data terbaru Anda." },
+      { kind: "fix", text: "Sesi login kini juga diperbarui pada permintaan yang menyiapkan halaman di latar belakang, sehingga token baru tidak hilang." },
+    ],
+  },
+  {
     version: "1.61.0",
     date: "2026-12-21",
     title: "Pindah menu lebih cepat",

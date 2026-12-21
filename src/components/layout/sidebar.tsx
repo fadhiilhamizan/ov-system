@@ -1,6 +1,5 @@
 "use client";
 import type * as React from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { NAV } from "./nav-config";
@@ -10,6 +9,7 @@ import { ROLE_META } from "@/lib/constants";
 import { useT } from "@/lib/i18n/provider";
 import type { AppUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { IntentLink } from "@/components/ui/intent-link";
 
 /**
  * Unhandled-work counts to draw on menu entries, keyed by nav item key.
@@ -112,7 +112,7 @@ export function SidebarContent({
                   const Icon = item.icon;
                   const count = badges?.[item.key] ?? 0;
                   return (
-                    <Link
+                    <IntentLink
                       key={item.key}
                       href={item.href}
                       onClick={onNavigate}
@@ -139,7 +139,7 @@ export function SidebarContent({
                       {!collapsed && <span className="truncate">{t(item.label)}</span>}
                       {collapsed && <span className="sr-only">{t(item.label)}</span>}
                       {count > 0 && <NavBadge count={count} collapsed={collapsed} />}
-                    </Link>
+                    </IntentLink>
                   );
                 })}
               </div>
