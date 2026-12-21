@@ -15,13 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // It must run before any data fetch - reads are RLS-gated, so an unauthed
   // request would otherwise get zero rows and crash on `activeEvent.id`
   // (rendering the error boundary instead of the login page).
-  const user = await getCurrentUser();
-
-  // Runs on every navigation - keep it light. The division focus filter now
-  // lives in the Work Breakdown toolbar, so the shell no longer needs the
-  // divisions list or the active division here.
-  const activeEvent = await getActiveEvent();
-  const [events, store] = await Promise.all([getEvents(), cookies()]);
+  const [user, store] = await Promise.all([getCurrentUser(), cookies()]);
   const sandboxMode = demoActive(store.get(DEMO_COOKIE)?.value);
   // Read the sidebar state server-side so the first paint already has the
   // right width (no expand-then-collapse flash).
@@ -30,9 +24,33 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Which roles this account may ask for (empty for admins, demo identities and
   // anonymous Tamu sessions - none of which pay for the lookup below).
   const roleOptions = sandboxMode ? [] : requestableRolesFor(user);
-  const pendingRoleRequest: RoleRequest | null = roleOptions.length
-    ? ((await getRoleRequestsFor(user.id)).find((r) => r.status === "pending") ?? null)
-    : null;
+
+  // Runs on every navigation, so every read the shell needs goes out in ONE
+  // wave. They all depend on the user and on nothing else, and each is a
+  // Supabase round trip: this used to be five waves in a row (edition, edition
+  // list, the account's role request, then the two badge counts), which cost
+  // more than the page's own data. getActiveEvent and getEvents are cached per
+  // request, so the page asking for them again costs nothing.
+  //
+  // The badge counts. Both are cheap and both are asked for by name: "ada
+  // request yang belum ditangani" and "ada pesan baru" are questions you want
+  // answered from wherever you happen to be, not only after opening the menu
+  // that holds them. Each is skipped for the roles that cannot act on it
+  // anyway: an unread count for a guest counts an inbox that cannot exist (they
+  // share one anonymous identity), and the role-request queue is an admin-only
+  // menu, so for everybody else the read would be one round trip to render
+  // nothing.
+  const [activeEvent, events, pendingRoleRequest, unreadInbox, pendingRoleRequests] = await Promise.all([
+    getActiveEvent(),
+    getEvents(),
+    roleOptions.length
+      ? getRoleRequestsFor(user.id).then((rs): RoleRequest | null => rs.find((r) => r.status === "pending") ?? null)
+      : null,
+    user.role === "guest" ? 0 : getUnreadCount(user.id),
+    user.role === "admin"
+      ? getRoleRequests().then((rs) => rs.filter((r) => r.status === "pending").length)
+      : 0,
+  ]);
   // Only accounts with NO role get nagged by the banner; those that already
   // have one change roles from the user menu instead.
   const showRoleBanner = roleOptions.length > 0 && user.role === "guest";
@@ -46,21 +64,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const developer = isDeveloper(user);
   const beaconsEnabled = !sandboxMode && user.role !== "guest";
 
-  // Numbers drawn on the menu. Both are cheap and both are asked for by name:
-  // "ada request yang belum ditangani" and "ada pesan baru" are questions you
-  // want answered from wherever you happen to be, not only after opening the
-  // menu that holds them.
-  //
-  // Each is skipped for the roles that cannot act on it anyway: an unread
-  // count for a guest counts an inbox that cannot exist (they share one
-  // anonymous identity), and the role-request queue is an admin-only menu, so
-  // for everybody else the read would be one round trip to render nothing.
-  const [unreadInbox, pendingRoleRequests] = await Promise.all([
-    user.role === "guest" ? 0 : getUnreadCount(user.id),
-    user.role === "admin"
-      ? getRoleRequests().then((rs) => rs.filter((r) => r.status === "pending").length)
-      : 0,
-  ]);
   const navBadges = { inbox: unreadInbox, roles: pendingRoleRequests };
 
   return (

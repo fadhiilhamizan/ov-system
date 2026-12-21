@@ -117,7 +117,8 @@ const readUser = cache(async (): Promise<AppUser | null> => {
 // Why a hiccup must not look like "signed out"
 //
 // Both reads below used to treat ANY failure as the absence of a session.
-// `getUser()` is a network call to Supabase Auth on every request, and every
+// `getUser()` (since replaced by getClaims, see below) was a network call to
+// Supabase Auth on every request, and every
 // request comes from the same few server IPs, so a blip or a rate limit (429)
 // made it return no user - and `getCurrentUser` answered that with
 // redirect("/login"). Mid-edit, inside a Server Action, that threw the person
@@ -144,16 +145,45 @@ export function isTransientAuthError(error: unknown): boolean {
   return status === 0 || status === 429 || status >= 500;
 }
 
-async function verifiedUser(supabase: ServerClient): Promise<User | null> {
-  const { data, error } = await supabase.auth.getUser();
-  if (data.user) return data.user;
+/** The three things readUser needs from a verified identity. Both a JWT's
+ *  claims and a Supabase `User` can supply them. */
+type Identity = Pick<User, "id" | "email" | "is_anonymous">;
+
+// ------------------------------------------------------------------
+// getClaims, not getUser (v1.61.0)
+//
+// `getUser()` asked the Auth server about the token on EVERY request: one
+// network round trip before any data could be read, on every page and every
+// Server Action. Both projects sign tokens with an asymmetric key (ES256), so
+// `getClaims()` verifies the signature locally against the project's public
+// JWKS, which auth-js caches module-wide for 10 minutes. A warm server now
+// verifies identity without touching the network at all.
+//
+// What this gives up: `getUser()` also noticed a session revoked on the server
+// (signed out everywhere, account deleted) before the token expired. That
+// changes nothing that matters here, because PostgREST has always accepted the
+// same token on the same terms - verified signature, not expired - and RLS is
+// the real boundary. A forged or expired token still fails right here
+// (AuthInvalidJwtError, status 400: not transient, so signed out).
+// ------------------------------------------------------------------
+async function verifiedUser(supabase: ServerClient): Promise<Identity | null> {
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (claims?.sub) {
+    return {
+      id: claims.sub,
+      email: typeof claims.email === "string" ? claims.email : undefined,
+      is_anonymous: claims.is_anonymous === true,
+    };
+  }
   if (!isTransientAuthError(error)) return null;
-  // Auth is unreachable or rate-limited right now. The session in the cookie
-  // is still the best evidence of who this is; the profile read that follows
-  // is made with its token, so the database gets the final say.
+  // The JWKS fetch or a token refresh failed for a temporary reason. The
+  // session in the cookie is still the best evidence of who this is; the
+  // profile read that follows is made with its token, so the database gets
+  // the final say.
   const { data: s } = await supabase.auth.getSession();
   if (s.session?.user) {
-    console.warn(`[auth] getUser failed transiently (${(error as Error)?.message ?? "unknown"}); using the session cookie`);
+    console.warn(`[auth] getClaims failed transiently (${(error as Error)?.message ?? "unknown"}); using the session cookie`);
   }
   return s.session?.user ?? null;
 }

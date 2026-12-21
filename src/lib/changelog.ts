@@ -53,6 +53,15 @@ export const CHANGE_KINDS: ChangeKind[] = ["new", "fix", "security", "ui", "data
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.61.0",
+    date: "2026-12-21",
+    title: "Pindah menu lebih cepat",
+    changes: [
+      { kind: "fix", text: "Identitas akun kini diperiksa langsung di server aplikasi tanpa bertanya ke server login di setiap klik, sehingga setiap halaman dan setiap simpan lebih cepat." },
+      { kind: "fix", text: "Data kerangka aplikasi (edisi aktif, daftar edisi, dan angka di menu) kini diambil bersamaan, bukan satu per satu, sehingga pindah menu terasa lebih ringan." },
+    ],
+  },
+  {
     version: "1.60.2",
     date: "2026-12-21",
     title: "Server pindah ke Singapura",
