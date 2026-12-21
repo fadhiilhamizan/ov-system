@@ -53,6 +53,14 @@ export const CHANGE_KINDS: ChangeKind[] = ["new", "fix", "security", "ui", "data
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.60.2",
+    date: "2026-12-21",
+    title: "Server pindah ke Singapura",
+    changes: [
+      { kind: "fix", text: "Server aplikasi kini berjalan di Singapura, satu wilayah dengan database (sebelumnya di Amerika), sehingga setiap pengambilan data jauh lebih cepat dan pindah menu terasa lebih ringan." },
+    ],
+  },
+  {
     version: "1.60.1",
     date: "2026-12-08",
     title: "Database disapa setiap hari",

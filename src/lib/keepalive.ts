@@ -33,6 +33,10 @@ export interface KeepAliveResult {
   name: KeepAliveTarget["name"];
   ok: boolean;
   status: number;
+  /** Wall time of all the reads, in ms. Doubles as a latency probe: the reads
+   *  run one after another, so this is roughly KEEPALIVE_READS.length round
+   *  trips from the function's region to the database. */
+  ms: number;
   error?: string;
 }
 
@@ -69,6 +73,7 @@ export async function pingProject(
   fetchImpl: typeof fetch = fetch,
 ): Promise<KeepAliveResult> {
   const base = target.url.replace(/\/+$/, "");
+  const started = Date.now();
   let status = 200;
   try {
     for (const table of KEEPALIVE_READS) {
@@ -77,10 +82,19 @@ export async function pingProject(
         cache: "no-store",
         signal: AbortSignal.timeout(15_000),
       });
+      // Drain the body. An unread body keeps its connection out of the pool,
+      // so every following read paid a fresh TCP + TLS handshake.
+      await res.arrayBuffer();
       if (!res.ok && status === 200) status = res.status;
     }
-    return { name: target.name, ok: status === 200, status };
+    return { name: target.name, ok: status === 200, status, ms: Date.now() - started };
   } catch (e) {
-    return { name: target.name, ok: false, status: 0, error: e instanceof Error ? e.message : String(e) };
+    return {
+      name: target.name,
+      ok: false,
+      status: 0,
+      ms: Date.now() - started,
+      error: e instanceof Error ? e.message : String(e),
+    };
   }
 }

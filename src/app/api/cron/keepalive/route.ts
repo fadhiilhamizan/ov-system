@@ -13,6 +13,11 @@ export async function GET(request: Request) {
   const ok = results.length > 0 && results.every((r) => r.ok);
   if (!ok) console.error("[keepalive] ping failed", results);
 
+  // `region` is where this function ran (VERCEL_REGION), so the response
+  // shows whether it really sits next to the database (sin1, see vercel.json).
   // 500 on failure so the run shows as failed in the Vercel Cron log.
-  return NextResponse.json({ ok, at: new Date().toISOString(), results }, { status: ok ? 200 : 500 });
+  return NextResponse.json(
+    { ok, at: new Date().toISOString(), region: process.env.VERCEL_REGION ?? "local", results },
+    { status: ok ? 200 : 500 },
+  );
 }
