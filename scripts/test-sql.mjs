@@ -264,6 +264,39 @@ const stale = await db.query(`select policyname from pg_policies where schemanam
   and (coalesce(qual,'')||coalesce(with_check,'')) ~ '(owns_scope|auth_event\\()'`);
 ok("tidak ada policy yang memakai scoping divisi/edisi lama", stale.rows.length === 0);
 
+// 0054: fungsi identitas dibungkus (select ...) supaya dihitung sekali per
+// query, bukan sekali per baris. Semua uji izin di atas sudah berjalan pada
+// policy yang terbungkus, jadi bagian ini cukup memastikan bentuknya.
+const BARE_CALL = String.raw`(?<!SELECT )(?<![A-Za-z0-9_.])(auth\.uid|auth\.jwt|is_anon|auth_role|has_role|is_developer)\(\)`;
+// Pengecualian yang DISENGAJA: policy baca di tabel yang policy-nya membaca
+// dirinya sendiri. Membungkusnya membuat Postgres menolak tulisan ke tabel itu
+// dengan "infinite recursion detected in policy" (versi pertama 0054 gagal di
+// sini: staff tidak bisa mengganti namanya, tidak ada yang bisa melapor error).
+const SELF_READING_EXEMPT = ["error_log.error_log_read", "profiles.profiles_read"];
+const bareCalls = async () => (await db.query(
+  `select tablename || '.' || policyname as p from pg_policies where schemaname = 'public'
+     and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ $1 order by 1`, [BARE_CALL]))
+  .rows.map((r) => r.p).filter((p) => !SELF_READING_EXEMPT.includes(p));
+{
+  const left = await bareCalls();
+  ok(`setiap policy menghitung fungsi identitas sekali per query${left.length ? ` - belum: ${left.join(", ")}` : ""}`, left.length === 0);
+  // Rekursi juga muncul bila dua tabel saling membaca lewat policy-nya. Hari
+  // ini semua rujukan searah (anak ke induk); pastikan tetap begitu.
+  const refs = (await db.query(`
+    select p.tablename as a, t.tablename as b from pg_policies p
+      join pg_tables t on t.schemaname = 'public' and t.tablename <> p.tablename
+       and (coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) ~* ('\\m(from|join)\\s+(public\\.)?' || t.tablename || '\\M')
+     where p.schemaname = 'public'`)).rows;
+  const edge = new Set(refs.map((r) => `${r.a}>${r.b}`));
+  const cycles = refs.filter((r) => edge.has(`${r.b}>${r.a}`)).map((r) => `${r.a}<->${r.b}`);
+  ok(`tidak ada dua tabel yang policy-nya saling membaca${cycles.length ? ` - ${cycles.join(", ")}` : ""}`, refs.length > 5 && cycles.length === 0);
+  const wrapped = (await db.query(`select count(*)::int as n from pg_policies where schemaname = 'public'
+     and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) like '%( SELECT auth.uid() AS uid)%'`)).rows[0].n;
+  ok("bentuk terbungkusnya benar-benar ada (pemeriksaan di atas tidak kosong)", wrapped > 10);
+  const fkIdx = (await db.query(`select count(*)::int as n from pg_indexes where schemaname = 'public' and indexname like '%\\_fk\\_idx'`)).rows[0].n;
+  ok(`9 index foreign key 0054 terpasang (ada ${fkIdx})`, fkIdx === 9);
+}
+
 const cols = await db.query(`select table_name, column_name from information_schema.columns where table_schema='public'`);
 const have = new Set(cols.rows.map((r) => `${r.table_name}.${r.column_name}`));
 const REQUIRED = [
@@ -307,7 +340,13 @@ const PENDING = [
   "0037_task_refs.sql",
   "0051_edition_delete_cascade.sql",
   "0053_task_evaluation_and_ref_lifecycle.sql",
+  "0054_rls_initplan_and_fk_indexes.sql",
 ];
+
+// Jalur migrasi untuk 0054: produksi punya policy yang dibuat migrasi lama
+// dengan gaya biasa. Satu policy seperti itu dipasang di sini lebih dulu, lalu
+// harus ikut terbungkus setelah 0054 berjalan.
+await db.exec(`create policy zz_bare_0054 on faqs for select using (auth.uid() is not null and not is_anon());`);
 
 // The editions the imports target must exist first.
 await db.exec(`insert into events (id, code, title) values
@@ -365,6 +404,14 @@ for (const round of ["pertama", "kedua (idempotency)"]) {
     ok(`${file} (jalan ${round}, ${statements.length} statement terpisah)`, failedAt === null);
     if (failedAt) console.log(`        ${failedAt}`);
   }
+}
+{
+  const left = await bareCalls();
+  ok(`0054 membungkus policy gaya lama di jalur migrasi${left.length ? ` - belum: ${left.join(", ")}` : ""}`, left.length === 0);
+  const zz = (await db.query(`select qual from pg_policies where policyname = 'zz_bare_0054'`)).rows[0]?.qual ?? "";
+  ok("policy uji terbungkus dua-duanya, sekali saja (diulang tidak membungkus lagi)",
+    (zz.match(/SELECT auth\.uid\(\)/g) ?? []).length === 1 && (zz.match(/SELECT is_anon\(\)/g) ?? []).length === 1);
+  await db.exec(`drop policy zz_bare_0054 on faqs;`);
 }
 
 // ------------------------------------------------------------------

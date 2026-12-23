@@ -53,6 +53,23 @@ export const CHANGE_KINDS: ChangeKind[] = ["new", "fix", "security", "ui", "data
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "1.64.1",
+    date: "2026-12-23",
+    title: "Footer lebih ringkas",
+    changes: [
+      { kind: "ui", text: "Kredit pustaka animasi di footer dihapus dari tampilan aplikasi." },
+    ],
+  },
+  {
+    version: "1.64.0",
+    date: "2026-12-21",
+    title: "Database menjawab lebih cepat",
+    changes: [
+      { kind: "data", text: "Aturan akses database kini memeriksa identitas Anda sekali per permintaan, bukan sekali per baris, sehingga daftar yang panjang dimuat lebih cepat tanpa mengubah siapa boleh melihat atau mengubah apa." },
+      { kind: "data", text: "Sembilan index baru mempercepat pembacaan Rundown, Hari-H dan Divisi per edisi, serta penghapusan edisi dan akun." },
+    ],
+  },
+  {
     version: "1.63.0",
     date: "2026-12-21",
     title: "Aplikasi lebih ringan dimuat",
@@ -121,7 +138,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { kind: "ui", text: "Angka di kartu ringkasan Dashboard, Anggaran, dan Reach & Offer, serta total dan subtotal RAB, kini bergulir seperti odometer saat muncul dan saat berubah." },
       { kind: "ui", text: "Tombol hapus di baris Rundown, item RAB, tabel FGD, aspek Compare, dan catatan tugas kini meminta konfirmasi di tempat (centang untuk hapus, silang untuk batal), jadi satu salah klik tidak lagi langsung menghapus." },
       { kind: "new", text: "Kolom kata sandi di halaman masuk, daftar, dan Ubah Kata Sandi punya tombol mata untuk menampilkan isinya, dan kata sandi baru dilengkapi meteran kekuatan dari Lemah sampai Kuat." },
-      { kind: "ui", text: "Animasi ini diadaptasi dari Rare UI (kreditnya ada di footer) dan berhenti sendiri bila perangkat diatur untuk mengurangi gerakan." },
+      { kind: "ui", text: "Animasi ini berhenti sendiri bila perangkat diatur untuk mengurangi gerakan." },
     ],
   },
   {

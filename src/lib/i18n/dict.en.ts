@@ -1528,7 +1528,7 @@ export const EN: Record<string, string> = {
   "Kamis": "Thursday",
   "Jumat": "Friday",
   "Sabtu": "Saturday",
-  // Rare UI components (toast, delete button, password input) and the footer credit
+  // Rare UI components (toast, delete button, password input)
   "Tutup notifikasi": "Dismiss notification",
   "Ya, hapus": "Yes, delete",
   "Dihapus": "Deleted",
@@ -1540,5 +1540,4 @@ export const EN: Record<string, string> = {
   "Cukup": "Fair",
   "Baik": "Good",
   "Kuat": "Strong",
-  "Animasi UI oleh": "UI animations by",
 };

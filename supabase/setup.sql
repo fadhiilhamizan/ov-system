@@ -2050,6 +2050,92 @@ begin
   end loop;
 end $fn$;
 
+
+-- ------------------------------------------------------------------
+-- 6z. RLS dihitung sekali per query + index foreign key (0054)
+--
+-- HARUS tetap menjadi blok terakhir sebelum commit: ia membaca SEMUA policy
+-- yang dibuat di atas dari pg_policies dan membungkus panggilan auth.uid(),
+-- auth.jwt(), is_anon(), auth_role(), has_role() dan is_developer() dengan
+-- (select ...), supaya Postgres menghitungnya sekali per query, bukan sekali
+-- per baris. Policy baru yang ditulis di atas dengan gaya biasa ikut
+-- dibungkus otomatis. Penjelasan lengkap ada di
+-- migrations/0054_rls_initplan_and_fk_indexes.sql; kedua blok di bawah
+-- identik dengan yang di sana, termasuk pengecualian policy baca pada tabel
+-- yang policy-nya membaca dirinya sendiri (profiles, error_log).
+-- ------------------------------------------------------------------
+
+do $fn$
+declare
+  bare constant text := '(?<!SELECT )(?<![A-Za-z0-9_.])(auth\.uid|auth\.jwt|is_anon|auth_role|has_role|is_developer)\(\)';
+  p record;
+  q text;
+  w text;
+  stmt text;
+  left_over int;
+begin
+  for p in
+    select pol.tablename, pol.policyname, pol.qual, pol.with_check
+      from pg_policies pol
+     where pol.schemaname = 'public'
+       and (coalesce(pol.qual, '') || ' ' || coalesce(pol.with_check, '')) ~ bare
+       and not (pol.cmd in ('SELECT', 'ALL') and exists (
+           select 1 from pg_policies s
+            where s.schemaname = 'public' and s.tablename = pol.tablename
+              and (coalesce(s.qual, '') || ' ' || coalesce(s.with_check, ''))
+                  ~* ('\mfrom\s+(public\.)?' || s.tablename || '\M')))
+  loop
+    q := regexp_replace(p.qual, bare, '(select \1())', 'g');
+    w := regexp_replace(p.with_check, bare, '(select \1())', 'g');
+    stmt := format('alter policy %I on public.%I', p.policyname, p.tablename);
+    if q is not null then
+      stmt := stmt || format(' using (%s)', q);
+    end if;
+    if w is not null then
+      stmt := stmt || format(' with check (%s)', w);
+    end if;
+    execute stmt;
+  end loop;
+
+  select count(*) into left_over
+    from pg_policies pol
+   where pol.schemaname = 'public'
+     and (coalesce(pol.qual, '') || ' ' || coalesce(pol.with_check, '')) ~ bare
+     and not (pol.cmd in ('SELECT', 'ALL') and exists (
+           select 1 from pg_policies s
+            where s.schemaname = 'public' and s.tablename = pol.tablename
+              and (coalesce(s.qual, '') || ' ' || coalesce(s.with_check, ''))
+                  ~* ('\mfrom\s+(public\.)?' || s.tablename || '\M')));
+  if left_over > 0 then
+    raise exception '0054: % policy masih memanggil fungsi identitas per baris', left_over;
+  end if;
+end $fn$;
+
+do $fn$
+declare
+  fk text[];
+begin
+  foreach fk slice 1 in array array[
+    ['backups', 'created_by'],
+    ['compare_entries', 'prospect_id'],
+    ['compare_subjects', 'prospect_id'],
+    ['job_harih', 'event_id'],
+    ['profiles', 'event_id'],
+    ['role_requests', 'decided_by'],
+    ['role_requests', 'event_id'],
+    ['rundown', 'event_id'],
+    ['teams', 'event_id']
+  ]
+  loop
+    if to_regclass('public.' || fk[1]) is not null
+       and exists (select 1 from information_schema.columns
+                    where table_schema = 'public' and table_name = fk[1] and column_name = fk[2]) then
+      execute format('create index if not exists %I on public.%I (%I)',
+                     fk[1] || '_' || fk[2] || '_fk_idx', fk[1], fk[2]);
+    end if;
+  end loop;
+end $fn$;
+
 commit;
 
 -- ------------------------------------------------------------------
@@ -2062,4 +2148,13 @@ select
   (select count(*) from pg_policies where schemaname = 'public'
      and (coalesce(qual, '') || coalesce(with_check, '')) ~ 'owns_scope') = 0   as tanpa_scoping_lama,
   (select has_column_privilege('authenticated', 'public.profiles', 'role', 'UPDATE')) = false
-                                                                                as profiles_role_terkunci;
+                                                                                as profiles_role_terkunci,
+  (select count(*) from pg_policies pol where pol.schemaname = 'public'
+     and (coalesce(pol.qual, '') || ' ' || coalesce(pol.with_check, ''))
+         ~ '(?<!SELECT )(?<![A-Za-z0-9_.])(auth\.uid|auth\.jwt|is_anon|auth_role|has_role|is_developer)\(\)'
+     and not (pol.cmd in ('SELECT', 'ALL') and exists (
+             select 1 from pg_policies s
+              where s.schemaname = 'public' and s.tablename = pol.tablename
+                and (coalesce(s.qual, '') || ' ' || coalesce(s.with_check, ''))
+                    ~* ('\mfrom\s+(public\.)?' || s.tablename || '\M')))) = 0
+                                                                                as rls_dihitung_sekali;
